@@ -65,8 +65,16 @@ Alert bands ported from the BigQuery view:
 
 WOI = stock / (L3M qty / 4.33), matching BigQuery `SAFE_DIVIDE(stock, l3m_qty / 4.33)`.
 The DuckDB port uses an explicit `CASE WHEN weekly_velocity > 0 THEN stock / velocity ELSE NULL END`
-so fractional velocities are never floored. Zero velocity returns `NULL` WOI and alert
-`No Sales Data`; negative stock/demand and missing snapshots get explicit risk flags.
+so fractional velocities are never floored.
+
+Deliberate deviations from the BigQuery CASE (per final QC requirements):
+
+- Zero velocity → WOI `NULL` and alert `No Sales Data` (the BigQuery `ELSE` would
+  fall through to `Critical`). Zero demand is separated from missing sales data.
+- Negative stock or negative demand → WOI `NULL` and an explicit risk flag
+  (`Negative Stock` / `Negative Demand`); the BigQuery view would compute a
+  negative WOI and classify it as `OOS Risk`.
+- Missing stock snapshot → stock 0 per BigQuery `COALESCE` plus risk flag `Missing Snapshot`.
 
 | File | Role |
 |---|---|
