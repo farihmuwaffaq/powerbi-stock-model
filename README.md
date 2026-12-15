@@ -41,3 +41,44 @@ Production-grade view SQL that builds the reporting layer on top of raw stock fe
 ## Notes
 
 All dataset/project references use the `your-gcp-project-id` placeholder — substitute your own before reuse. This repo is documentation + SQL only; it is shared as a portfolio piece under the [MIT](LICENSE) license.
+
+## Local verification (DuckDB + Streamlit, synthetic data)
+
+The repository is SQL + docs only for the production path. To verify the WOI/alert
+logic without GCP, a local port runs the same rules over a deterministic synthetic
+dataset (40 SKUs, 3 brands, 4 accounts):
+
+```bash
+python demo/generate_stock_dataset.py   # 6 synthetic tables -> data/*.csv
+python demo/build_stock_health.py       # DuckDB view -> data/stock_health_master.parquet
+python -m pytest demo/test_stock_health.py -q
+streamlit run demo/dashboard_app.py     # FM/-styled dashboard
+```
+
+Alert bands ported from the BigQuery view:
+
+| Domain | OOS Risk | Healthy | Watch Out | Critical |
+|---|---|---|---|---|
+| WHS (`whs_woi`) | < 4 | <= 8 | <= 12 | > 12 |
+| GT DB (`db_woi`) | < 6 | <= 10 | <= 12 | > 12 |
+| MT store (`mt_woi`, 3 core accounts) | < 4 | <= 8 | <= 12 | > 12 |
+
+WOI = stock / (L3M qty / 4.33), matching BigQuery `SAFE_DIVIDE(stock, l3m_qty / 4.33)`.
+The DuckDB port uses an explicit `CASE WHEN weekly_velocity > 0 THEN stock / velocity ELSE NULL END`
+so fractional velocities are never floored.
+
+Deliberate deviations from the BigQuery CASE (per final QC requirements):
+
+- Zero velocity → WOI `NULL` and alert `No Sales Data` (the BigQuery `ELSE` would
+  fall through to `Critical`). Zero demand is separated from missing sales data.
+- Negative stock or negative demand → WOI `NULL` and an explicit risk flag
+  (`Negative Stock` / `Negative Demand`); the BigQuery view would compute a
+  negative WOI and classify it as `OOS Risk`.
+- Missing stock snapshot → stock 0 per BigQuery `COALESCE` plus risk flag `Missing Snapshot`.
+
+| File | Role |
+|---|---|
+| `demo/generate_stock_dataset.py` | Deterministic synthetic stock/velocity data (seed=42) |
+| `demo/build_stock_health.py` | DuckDB port of `v_summary_dashboard_master_v2`: WOI, alert bands, risk flags, MT account split |
+| `demo/test_stock_health.py` | 16 pytest checks: WOI parity, alert bands, fractional/zero/negative demand, stockout, missing/duplicate snapshot, MT 3-account consistency |
+| `demo/dashboard_app.py` | Streamlit dashboard (WOI distribution, alert mix, SKU detail) |
