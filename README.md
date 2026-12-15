@@ -55,13 +55,6 @@ python -m pytest demo/test_stock_health.py -q
 streamlit run demo/dashboard_app.py     # FM/-styled dashboard
 ```
 
-| File | Role |
-|---|---|
-| `demo/generate_stock_dataset.py` | Deterministic synthetic stock/velocity data (seed=42) |
-| `demo/build_stock_health.py` | DuckDB port of `v_summary_dashboard_master_v2`: WOI, alert bands, MT account split |
-| `demo/test_stock_health.py` | pytest checks: alert bands, MT 3-account consistency, no negative stock, row count |
-| `demo/dashboard_app.py` | Streamlit dashboard (WOI distribution, alert mix, SKU detail) |
-
 Alert bands ported from the BigQuery view:
 
 | Domain | OOS Risk | Healthy | Watch Out | Critical |
@@ -70,4 +63,14 @@ Alert bands ported from the BigQuery view:
 | GT DB (`db_woi`) | < 6 | <= 10 | <= 12 | > 12 |
 | MT store (`mt_woi`, 3 core accounts) | < 4 | <= 8 | <= 12 | > 12 |
 
-WOI = stock / (L3M qty / 4.33). `SAFE_DIVIDE` is replaced by `GREATEST(velocity, 1)` as a zero-division guard.
+WOI = stock / (L3M qty / 4.33), matching BigQuery `SAFE_DIVIDE(stock, l3m_qty / 4.33)`.
+The DuckDB port uses an explicit `CASE WHEN weekly_velocity > 0 THEN stock / velocity ELSE NULL END`
+so fractional velocities are never floored. Zero velocity returns `NULL` WOI and alert
+`No Sales Data`; negative stock/demand and missing snapshots get explicit risk flags.
+
+| File | Role |
+|---|---|
+| `demo/generate_stock_dataset.py` | Deterministic synthetic stock/velocity data (seed=42) |
+| `demo/build_stock_health.py` | DuckDB port of `v_summary_dashboard_master_v2`: WOI, alert bands, risk flags, MT account split |
+| `demo/test_stock_health.py` | 16 pytest checks: WOI parity, alert bands, fractional/zero/negative demand, stockout, missing/duplicate snapshot, MT 3-account consistency |
+| `demo/dashboard_app.py` | Streamlit dashboard (WOI distribution, alert mix, SKU detail) |

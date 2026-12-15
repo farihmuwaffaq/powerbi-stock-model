@@ -63,7 +63,7 @@ with col2:
     st.plotly_chart(pie, use_container_width=True)
 
 st.subheader("SKU detail")
-show = df[["sku_code", "brand", "segment", "whs_stock_qty", "whs_woi", "whs_alert_status",
+show = df[["sku_code", "brand", "segment", "whs_stock_qty", "whs_weekly_velocity", "whs_woi", "whs_risk_flag", "whs_alert_status",
            "db_stock_qty", "db_woi", "db_alert_status", "mt_store_stock_qty", "mt_woi", "mt_alert_status"]].copy()
 st.dataframe(show.sort_values("whs_woi").style.format({"whs_woi": "{:.1f}", "db_woi": "{:.1f}", "mt_woi": "{:.1f}"}),
              use_container_width=True, hide_index=True)
